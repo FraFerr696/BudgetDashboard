@@ -906,6 +906,7 @@ function renderAllocationChart(data) {
             generateLabels: chart => chart.data.labels.map((label, i) => ({
               text: `${label} (${items[i].pct}%)`,
               fillStyle: chart.data.datasets[0].backgroundColor[i],
+              fontColor: '#ffffff',
               strokeStyle: 'transparent', pointStyle: 'rectRounded', index: i
             }))
           }
