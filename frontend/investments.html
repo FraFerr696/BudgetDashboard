@@ -467,6 +467,10 @@ tbody tr:last-child td { border-bottom: none; }
 .form-group input:focus, .form-group select:focus { border-color: var(--accent); }
 .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.buy-preview { font-size: 0.85rem; color: #a0aec0; background: rgba(102,126,234,0.08); border: 1px solid rgba(102,126,234,0.2); border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; line-height: 1.6; }
+.buy-preview:empty { display: none; }
+.buy-preview b { color: #e2e8f0; font-family: var(--font-mono); }
+.buy-check { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; color: #a0aec0; margin-bottom: 14px; cursor: pointer; }
 
 /* ── Loading ─────────────────────────────────────────────────── */
 .loading { text-align: center; padding: 40px; color: #718096; }
@@ -593,6 +597,37 @@ tbody tr:last-child td { border-bottom: none; }
     <div class="modal-actions">
       <button class="btn btn-ghost" onclick="closeModal()">Annulla</button>
       <button class="btn btn-primary" onclick="saveHolding()">Salva</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal acquisto: aggiunge quote a una posizione esistente -->
+<div class="modal-overlay" id="buyModal">
+  <div class="modal">
+    <h3 id="buyTitle">Acquisto</h3>
+    <input type="hidden" id="buyId">
+    <div class="form-row">
+      <div class="form-group"><label>Importo speso (€)</label><input type="number" id="bAmount" step="0.01" placeholder="50.00" oninput="buyInput('amount')"></div>
+      <div class="form-group"><label>Prezzo per quota (€)</label><input type="number" id="bPrice" step="0.01" placeholder="120.00" oninput="buyInput('price')"></div>
+    </div>
+    <div class="form-row">
+      <div class="form-group"><label>Quote acquistate</label><input type="number" id="bShares" step="0.0001" placeholder="0.4167" oninput="buyInput('shares')"></div>
+      <div class="form-group"><label>Data</label><input type="date" id="bDate"></div>
+    </div>
+    <div class="buy-preview" id="buyPreview"></div>
+    <label class="buy-check"><input type="checkbox" id="bRecord" checked onchange="document.getElementById('bAccountGroup').style.display = this.checked ? '' : 'none'"> Registra anche la spesa nelle transazioni (ETF investment)</label>
+    <div class="form-group" id="bAccountGroup">
+      <label>Conto</label>
+      <select id="bAccount">
+        <option value="Trade Republic">Trade Republic</option>
+        <option value="Unicredit">Unicredit</option>
+        <option value="Revolut">Revolut</option>
+        <option value="Contanti">Contanti</option>
+      </select>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeBuyModal()">Annulla</button>
+      <button class="btn btn-primary" onclick="saveBuy()">Aggiungi</button>
     </div>
   </div>
 </div>
@@ -815,6 +850,7 @@ function renderHoldings() {
         ${weight.toFixed(1)}%
       </td>
       <td class="actions-cell">
+        <button class="btn btn-sm btn-ghost" onclick="openBuyModal(${h.id})" title="Acquisto">➕</button>
         <button class="btn btn-sm btn-ghost" onclick="editHolding(${h.id})" title="Modifica">✏️</button>
         <button class="btn btn-sm btn-danger" onclick="deleteHolding(${h.id})" title="Elimina">🗑</button>
       </td>
@@ -1025,6 +1061,85 @@ async function saveHolding() {
 }
 
 function editHolding(id) { const h = holdings.find(x => x.id === id); if (h) openModal(h); }
+
+// ── Acquisto ─────────────────────────────────────────────────────
+// Aggiunge quote (anche frazionarie) a una posizione: nuove quote = vecchie + q,
+// nuovo prezzo medio = (vecchie × prezzo medio + importo) / quote totali.
+// L'importo è il costo reale (commissioni incluse), quindi entra nel prezzo medio.
+function openBuyModal(id) {
+  const h = holdings.find(x => x.id === id);
+  if (!h) return;
+  document.getElementById('buyTitle').textContent = `Acquisto ${h.ticker}`;
+  document.getElementById('buyId').value   = id;
+  document.getElementById('bAmount').value = '';
+  document.getElementById('bPrice').value  = h.current_price != null ? h.current_price.toFixed(2) : '';
+  document.getElementById('bShares').value = '';
+  document.getElementById('bDate').value   = new Date().toISOString().slice(0, 10);
+  document.getElementById('buyPreview').innerHTML = '';
+  document.getElementById('buyModal').classList.add('open');
+}
+
+function closeBuyModal() { document.getElementById('buyModal').classList.remove('open'); }
+
+// Importo e prezzo → quote; quote e prezzo → importo.
+function buyInput(field) {
+  const amountEl = document.getElementById('bAmount');
+  const sharesEl = document.getElementById('bShares');
+  const amount = parseFloat(amountEl.value);
+  const price  = parseFloat(document.getElementById('bPrice').value);
+  const shares = parseFloat(sharesEl.value);
+  if (field === 'shares') {
+    if (shares > 0 && price > 0) amountEl.value = (shares * price).toFixed(2);
+  } else if (amount > 0 && price > 0) {
+    sharesEl.value = +(amount / price).toFixed(4);
+  }
+  updateBuyPreview();
+}
+
+function computeBuy() {
+  const h = holdings.find(x => x.id === +document.getElementById('buyId').value);
+  const amount = parseFloat(document.getElementById('bAmount').value);
+  const shares = parseFloat(document.getElementById('bShares').value);
+  if (!h || !(amount > 0) || !(shares > 0)) return null;
+  const totalShares = +(h.shares + shares).toFixed(6);
+  const avgPrice    = +((h.shares * h.avg_price + amount) / totalShares).toFixed(4);
+  return { h, amount, shares, totalShares, avgPrice };
+}
+
+function updateBuyPreview() {
+  const c = computeBuy();
+  document.getElementById('buyPreview').innerHTML = c
+    ? `Quote: ${c.h.shares} → <b>${c.totalShares}</b><br>Prezzo medio: ${fmt(c.h.avg_price)} → <b>${fmt(c.avgPrice)}</b>`
+    : '';
+}
+
+async function saveBuy() {
+  const c = computeBuy();
+  if (!c) { alert('Inserisci importo speso e quote acquistate'); return; }
+  const record  = document.getElementById('bRecord').checked;
+  const date    = document.getElementById('bDate').value;
+  const account = document.getElementById('bAccount').value;
+  try {
+    const res = await fetch(`${API}/api/investments/holdings/${c.h.id}`, {
+      method: 'PUT', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ shares: c.totalShares, avg_price: c.avgPrice }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  } catch (e) { alert('Errore salvataggio posizione: ' + e.message); return; }
+
+  if (record) {
+    try {
+      const res = await fetch(`${API}/api/transactions`, {
+        method: 'POST', headers: {'Content-Type':'application/json'},
+        body: JSON.stringify({ date, account, amount: -c.amount, subcategory: 'ETF investment',
+                               notes: `Acquisto ${c.h.ticker} (${c.shares} quote)` }),
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).detail || `HTTP ${res.status}`);
+    } catch (e) { alert('Posizione aggiornata, ma la transazione non è stata registrata: ' + e.message); }
+  }
+  closeBuyModal();
+  await loadAll();
+}
 
 async function deleteHolding(id) {
   const h = holdings.find(x => x.id === id);
