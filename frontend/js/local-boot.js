@@ -21,6 +21,13 @@
   const NATIVE = !!(cap && cap.isNativePlatform && cap.isNativePlatform());
   const Plugins = (cap && cap.Plugins) || {};
 
+  // Barra di stato: su Android 15+ l'app è edge-to-edge e la pagina deve
+  // lasciare il margine. Lo segnala MainActivity.java (window.BUDGET_EDGE_TO_EDGE),
+  // che aggiunge anche la classe a ogni pagina; qui la si mette il prima possibile.
+  if (window.BUDGET_EDGE_TO_EDGE) {
+    document.documentElement.classList.add('edge-to-edge');
+  }
+
   // ── 1. API locale, subito (prima degli script delle pagine) ─────────
   LocalApi.install();
 

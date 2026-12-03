@@ -596,7 +596,14 @@
   body.mobile-nav-open .sidebar-backdrop { display: block; }
   body.mobile-nav-open .sidebar .btn-label,
   body.mobile-nav-open .sidebar .sidebar-section-label,
-  body.mobile-nav-open .sidebar .sidebar-filter-group { opacity: 1 !important; width: auto !important; height: auto !important; padding: inherit; }
+  body.mobile-nav-open .sidebar .sidebar-filter-group { opacity: 1 !important; width: auto !important; height: auto !important; }
+  /* Drawer compatto. flex-shrink: 0 sulle etichette: il drawer è più alto dello
+     schermo e senza le schiacciava a metà. */
+  body.mobile-nav-open .sidebar .sidebar-section-label { padding: 8px 8px 3px; flex-shrink: 0; }
+  .sidebar { gap: 3px; }
+  .sidebar-btn, .sidebar-nav-link { padding: 7px 10px; }
+  .sidebar-divider { margin: 4px 0; }
+  .sidebar-filter-group { gap: 3px; }
 
   .navbar { padding: 0 14px; }
   .nav-brand { font-size: 1.15rem; gap: 6px; }
@@ -618,6 +625,13 @@
 @media (max-width: 720px) {
   .chart-grid { grid-template-columns: minmax(0, 1fr); }
   .chart-grid > * { min-width: 0; }
+}
+/* Barra di stato: solo nell app Android edge-to-edge (Android 15+), dove la pagina
+   finisce sotto la barra. La classe la mette js/local-boot.js; --safe-area-inset-top
+   lo inietta Capacitor (SystemBars insetsHandling css). */
+html.edge-to-edge .navbar { padding-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)); height: calc(80px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px))); }
+@media (max-width: 720px) {
+  html.edge-to-edge .sidebar { padding-top: calc(92px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px))); }
 }
 </style>
 </head>

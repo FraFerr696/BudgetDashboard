@@ -1,3 +1,5 @@
 node_modules/
 # generata da scripts/build-www.mjs a partire da ../frontend
 www/
+# token del bot Telegram (scripts/send-apk.mjs)
+.env.telegram
